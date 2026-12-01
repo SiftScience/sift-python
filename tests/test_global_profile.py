@@ -159,7 +159,7 @@ class TestGlobalProfile(TestCase):
         for bad in ("", "   ", None):
             with self.subTest(user_id=bad):
                 with self.assertRaises(ValueError):
-                    self.client.get_global_profile(bad)  # type: ignore
+                    self.client.get_global_profile(bad)  # type: ignore[arg-type]
 
     def test_get_full_response(self) -> None:
         with mock.patch.object(self.client.session, "get") as get:
@@ -266,7 +266,7 @@ class TestGlobalProfile(TestCase):
                 with mock.patch.object(self.client.session, "post") as post:
                     with self.assertRaises(ValueError):
                         self.client.get_global_profile_by_attributes(
-                            email=bad  # type: ignore
+                            email=bad  # type: ignore[arg-type]
                         )
                     post.assert_not_called()
 
@@ -275,7 +275,7 @@ class TestGlobalProfile(TestCase):
 
     def test_lookup_phone_only_is_invalid(self) -> None:
         with self.assertRaises(TypeError):
-            self.client.get_global_profile_by_attributes(  # type: ignore
+            self.client.get_global_profile_by_attributes(  # type: ignore[call-arg]
                 phone="+14806918794"
             )
         with self.assertRaises(ValueError):
@@ -284,7 +284,7 @@ class TestGlobalProfile(TestCase):
             )
 
     def test_lookup_invalid_phone(self) -> None:
-        bad_phones = [
+        bad_phones: list[t.Any] = [
             "14806918794",  # no +
             "(480) 691-8794",  # national
             "001 480 691 8794",  # international prefix

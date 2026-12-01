@@ -1674,7 +1674,9 @@ class Client:
         properties: dict[str, t.Any] = {"email": email_stripped}
 
         if phone is not None and not isinstance(phone, str):
-            raise ValueError("phone must be a string in E.164 format")
+            raise ValueError(
+                "phone must be a string in E.164 format, e.g. '+14806918794'"
+            )
 
         if phone and phone.strip():
             phone_normalized = _PHONE_SEPARATORS_RE.sub("", phone)
