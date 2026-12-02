@@ -313,6 +313,143 @@ class TestSiftPythonClient(TestCase):
             assert response.api_status == 0
             assert response.api_error_message == "OK"
 
+    def _track_params(self, **kwargs: t.Any) -> dict[str, t.Any]:
+        mock_response = mock.Mock()
+        mock_response.content = '{"status": 0, "error_message": "OK"}'
+        mock_response.json.return_value = json.loads(mock_response.content)
+        mock_response.status_code = 200
+        mock_response.headers = response_with_data_header()
+        with mock.patch.object(self.sift_client.session, "post") as mock_post:
+            mock_post.return_value = mock_response
+            self.sift_client.track(
+                "$transaction", valid_transaction_properties(), **kwargs
+            )
+            return t.cast(
+                "dict[str, t.Any]", mock_post.call_args.kwargs["params"]
+            )
+
+    def test_return_signals_absent_when_unset_or_empty(self) -> None:
+        for value in (None, [], [None, "", "  "]):
+            assert "return_signals" not in self._track_params(
+                return_signals=value
+            )
+
+    def test_return_signals_single_and_multiple(self) -> None:
+        assert self._track_params(return_signals=["country"]) == {
+            "return_signals": "country"
+        }
+        assert self._track_params(
+            return_signals=("country", "ip_network", "account_age_days")
+        ) == {"return_signals": "country,ip_network,account_age_days"}
+
+    def test_return_signals_cleaning_and_order(self) -> None:
+        params = self._track_params(
+            return_signals=[" ip_network ", None, "", "country", "ip_network"]
+        )
+        assert params["return_signals"] == "ip_network,country"
+
+    def test_return_signals_16_aliases_sent_unchanged(self) -> None:
+        aliases = [f"signal_{i}" for i in range(16)]
+        params = self._track_params(return_signals=aliases)
+        assert params["return_signals"] == ",".join(aliases)
+
+    def test_return_signals_composes_with_other_params(self) -> None:
+        params = self._track_params(
+            return_score=True,
+            return_workflow_status=True,
+            return_route_info=True,
+            abuse_types=["payment_abuse"],
+            include_score_percentiles=True,
+            return_signals=["country"],
+        )
+        assert params == {
+            "return_score": "true",
+            "abuse_types": "payment_abuse",
+            "return_workflow_status": "true",
+            "return_route_info": "true",
+            "fields": "SCORE_PERCENTILES",
+            "return_signals": "country",
+        }
+
+    def test_return_signals_response_fields(self) -> None:
+        body = {
+            "status": 0,
+            "error_message": "OK",
+            "score_response": {
+                "status": 0,
+                "signals": {
+                    "country": "US",
+                    "ip_network": None,
+                    "account_age_days": "412.0",
+                },
+                "signal_errors": {"x": "INVALID_SIGNAL", "y": "NEW_VALUE"},
+            },
+        }
+        mock_response = mock.Mock()
+        mock_response.content = json.dumps(body)
+        mock_response.json.return_value = body
+        mock_response.status_code = 200
+        mock_response.headers = response_with_data_header()
+        with mock.patch.object(self.sift_client.session, "post") as mock_post:
+            mock_post.return_value = mock_response
+            response = self.sift_client.track(
+                "$transaction",
+                valid_transaction_properties(),
+                return_score=True,
+                return_signals=["country"],
+            )
+        assert isinstance(response.body, dict)
+        score = response.body["score_response"]
+        assert score["signals"]["country"] == "US"
+        assert "ip_network" in score["signals"]
+        assert score["signals"]["ip_network"] is None
+        assert score["signals"]["account_age_days"] == "412.0"
+        assert score["signal_errors"]["y"] == "NEW_VALUE"
+
+    def test_return_signals_response_without_signal_fields(self) -> None:
+        mock_response = mock.Mock()
+        body = {"status": 0, "score_response": {"status": 0}}
+        mock_response.content = json.dumps(body)
+        mock_response.json.return_value = body
+        mock_response.status_code = 200
+        mock_response.headers = response_with_data_header()
+        with mock.patch.object(self.sift_client.session, "post") as mock_post:
+            mock_post.return_value = mock_response
+            response = self.sift_client.track(
+                "$transaction",
+                valid_transaction_properties(),
+                return_score=True,
+            )
+        assert isinstance(response.body, dict)
+        score = response.body["score_response"]
+        assert "signals" not in score and "signal_errors" not in score
+
+    def test_return_signals_response_only_signal_errors(self) -> None:
+        mock_response = mock.Mock()
+        body = {
+            "status": 0,
+            "score_response": {
+                "status": 0,
+                "signal_errors": {"a": "INVALID_SIGNAL"},
+            },
+        }
+        mock_response.content = json.dumps(body)
+        mock_response.json.return_value = body
+        mock_response.status_code = 200
+        mock_response.headers = response_with_data_header()
+        with mock.patch.object(self.sift_client.session, "post") as mock_post:
+            mock_post.return_value = mock_response
+            response = self.sift_client.track(
+                "$transaction",
+                valid_transaction_properties(),
+                return_score=True,
+                return_signals=["a"],
+            )
+        assert isinstance(response.body, dict)
+        score = response.body["score_response"]
+        assert "signals" not in score
+        assert score["signal_errors"] == {"a": "INVALID_SIGNAL"}
+
     def test_event_with_timeout_param_ok(self) -> None:
         event = "$transaction"
         test_timeout = 5

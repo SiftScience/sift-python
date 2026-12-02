@@ -1,3 +1,8 @@
+6.3.0 2026-12-02
+================
+
+- Added `return_signals` parameter to `client.track()` to request signal values by alias (requires a synchronous option such as `return_score`); the score response gains `signals` and `signal_errors`
+
 6.2.0 2026-12-01
 ================
 
