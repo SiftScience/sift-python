@@ -253,9 +253,7 @@ except sift.client.ApiException:
 
 - It needs a synchronous response: also set `return_score`, `return_action` or
   `return_workflow_status`, otherwise the server ignores it (it is not enabled automatically).
-- The server accepts at most 15 aliases per request and rejects the whole request beyond that;
-  the client does not check this. The alias list is maintained by Sift; see the Events API
-  documentation linked above.
+- The alias list is maintained by Sift; see the Events API documentation linked above.
 - `signals` maps alias to a string value (even for numeric features) or `None` when the value is
   not available. Aliases that failed are reported in `signal_errors` (alias to error string, e.g.
   `INVALID_SIGNAL`) and do not fail the request. Both keys are absent when `return_signals` is not used.

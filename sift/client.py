@@ -468,9 +468,7 @@ class Client:
                 you must also set `return_score`, `return_action` or
                 `return_workflow_status`, otherwise the server ignores it.
                 None entries, blank strings and duplicates are dropped; order
-                is kept. The server accepts at most 15 aliases per request and
-                rejects the whole request beyond that; this is not checked
-                here.
+                is kept.
 
         Returns:
             A sift.client.Response object if the call to the Sift API is successful
