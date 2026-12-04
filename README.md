@@ -245,3 +245,57 @@ except sift.client.ApiException:
     # request failed
     pass
 ```
+
+## Global Profile API
+
+Requires an API key with the `GLOBAL_PROFILE_API` permission. This is a server-side API:
+never use the key in client-side or mobile code.
+
+```python
+# Get the Global Profile for a user.
+# `global_only` (server default False) excludes your own account's data;
+# `include_own_data` (server default True) includes the user's own data.
+# Both are sent only when you set them.
+try:
+    response = client.get_global_profile(
+        "billy_jones_301",
+        global_only=False,
+        include_own_data=True,
+    )
+    print(response.body["profile_summary"]["identity_found"])
+except sift.client.ApiException:
+    # request failed
+    pass
+
+# Look up a Global Profile by attributes.
+# `email` is required (trimmed, at most 320 characters). `phone` is optional and must be E.164:
+# a leading "+", then 8 to 15 digits, first digit 1-9, e.g. "+14806918794", "+442071838750",
+# "+61291234567". Spaces, hyphens, dots and parentheses are stripped before sending.
+# National formats such as "(480) 691-8794" or "001 480 691 8794" are not accepted
+# and raise ValueError. Passing only a phone is invalid.
+try:
+    response = client.get_global_profile_by_attributes(
+        email="buyer@example.com",
+        phone="+14806918794",
+        global_only=False,
+    )
+except sift.client.ApiException:
+    # request failed
+    pass
+```
+
+A lookup records the supplied email (and phone) in your Sift account as a synthetic user.
+Do not call it for data you do not want recorded.
+
+Invalid arguments raise `ValueError` before any request is made. Failed requests raise
+`sift.client.ApiException`. Error codes:
+
+| status | error_code | Meaning |
+|---|---|---|
+| 0 | - | success |
+| 51 | INVALID_API_KEY | key malformed or missing |
+| 52 | UNAUTHORIZED | key does not belong to `accountId` |
+| 53 | PERMISSION_DENIED / ENTITLEMENT_REQUIRED | key lacks GLOBAL_PROFILE_API, or tenant not entitled |
+| 55 | INVALID_PARAMETER | bad parameter (blank user id, missing email, etc.) |
+| -4 | RATE_LIMIT_EXCEEDED | per-account limit; retry with backoff |
+| -1 | SERVER_ERROR | unexpected error |

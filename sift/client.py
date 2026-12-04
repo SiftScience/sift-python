@@ -5,6 +5,7 @@ See: https://developers.sift.com/docs/python/events-api/
 from __future__ import annotations
 
 import json
+import re
 import sys
 import typing as t
 from collections.abc import Mapping, Sequence
@@ -17,6 +18,13 @@ from sift.constants import API_URL, DECISION_SOURCES
 from sift.exceptions import ApiException
 from sift.utils import DecimalEncoder, quote_path as _q
 from sift.version import API_VERSION, VERSION
+
+# E.164: leading "+", then 8 to 15 digits, first digit 1-9.
+# TODO(ATLAS-548): the server will start requiring country codes (E.164) for
+# phone numbers; the SDK enforces it client-side ahead of that change.
+_E164_PHONE_RE = re.compile(r"^\+[1-9][0-9]{7,14}$")
+_PHONE_SEPARATORS_RE = re.compile(r"[\s\-.()]")
+_MAX_EMAIL_LENGTH = 320
 
 
 def _assert_non_empty_str(
@@ -273,6 +281,16 @@ class Client:
     def _psp_merchant_id_url(self, account_id: str, merchant_id: str) -> str:
         return self._v3_api(
             f"/accounts/{_q(account_id)}/psp_management/merchants/{_q(merchant_id)}"
+        )
+
+    def _global_profile_url(self, account_id: str, user_id: str) -> str:
+        return self._v3_api(
+            f"/accounts/{_q(account_id)}/global_profile/users/{_q(user_id)}"
+        )
+
+    def _global_profile_lookup_url(self, account_id: str) -> str:
+        return self._v3_api(
+            f"/accounts/{_q(account_id)}/global_profile/lookup"
         )
 
     def _verification_send_url(self) -> str:
@@ -1528,6 +1546,165 @@ class Client:
                 url,
                 auth=self._auth,
                 headers=self._default_headers(),
+                timeout=timeout,
+            )
+        except requests.exceptions.RequestException as e:
+            raise ApiException(str(e), url)
+
+        return Response(response)
+
+    def get_global_profile(
+        self,
+        user_id: str,
+        global_only: bool | None = None,
+        include_own_data: bool | None = None,
+        timeout: float | tuple[float, float] | None = None,
+    ) -> Response:
+        """Gets the Global Profile for a user.
+
+        Args:
+            user_id:
+                The ID of the user to fetch the Global Profile for.
+
+            global_only (optional):
+                If True, excludes the requesting account's own data from the
+                response. Sent only when set. [server default: False]
+
+            include_own_data (optional):
+                If False, excludes the requested user's own data from the
+                response. Sent only when set. [server default: True]
+
+            timeout (optional):
+                How many seconds to wait for the server to send data before
+                giving up, as a float, or a (connect timeout, read timeout) tuple.
+
+        Returns:
+            A sift.client.Response object if the call to the Sift API is successful
+
+        Raises:
+            ValueError: If `user_id` is empty or blank.
+            ApiException: If the call to the Sift API is not successful
+        """
+        _assert_non_empty_str(self.account_id, "account_id")
+        _assert_non_empty_str(user_id, "user_id", error_cls=ValueError)
+
+        if not user_id.strip():
+            raise ValueError("user_id must be a non-empty string")
+
+        params: dict[str, t.Any] = {}
+
+        if global_only is not None:
+            params["global_only"] = "true" if global_only else "false"
+
+        if include_own_data is not None:
+            params["include_own_data"] = (
+                "true" if include_own_data else "false"
+            )
+
+        if timeout is None:
+            timeout = self.timeout
+
+        url = self._global_profile_url(self.account_id, user_id)
+
+        try:
+            response = self.session.get(
+                url,
+                params=params,
+                auth=self._auth,
+                headers=self._default_headers(),
+                timeout=timeout,
+            )
+        except requests.exceptions.RequestException as e:
+            raise ApiException(str(e), url)
+
+        return Response(response)
+
+    def get_global_profile_by_attributes(
+        self,
+        email: str,
+        phone: str | None = None,
+        global_only: bool | None = None,
+        timeout: float | tuple[float, float] | None = None,
+    ) -> Response:
+        """Looks up the Global Profile for a user by email and optional phone.
+
+        Note: every lookup records the supplied email (and phone) in your Sift
+        account as a synthetic user.
+
+        Args:
+            email:
+                The email address to look up. Required; surrounding whitespace
+                is trimmed and the result must be 1 to 320 characters.
+
+            phone (optional):
+                The phone number to look up, in E.164 format (e.g.
+                "+14806918794"). Spaces, hyphens, dots and parentheses are
+                stripped before validation and sending.
+
+            global_only (optional):
+                If True, excludes the requesting account's own data from the
+                response. Sent only when set. [server default: False]
+
+            timeout (optional):
+                How many seconds to wait for the server to send data before
+                giving up, as a float, or a (connect timeout, read timeout) tuple.
+
+        Returns:
+            A sift.client.Response object if the call to the Sift API is successful
+
+        Raises:
+            ValueError: If `email` is missing, blank or longer than 320
+                characters, or `phone` is not valid E.164.
+            ApiException: If the call to the Sift API is not successful
+        """
+        _assert_non_empty_str(self.account_id, "account_id")
+
+        email_stripped = email.strip() if isinstance(email, str) else ""
+
+        if not email_stripped:
+            raise ValueError(
+                "email is required and must be a non-empty string"
+            )
+
+        if len(email_stripped) > _MAX_EMAIL_LENGTH:
+            raise ValueError(
+                f"email must be at most {_MAX_EMAIL_LENGTH} characters"
+            )
+
+        properties: dict[str, t.Any] = {"email": email_stripped}
+
+        if phone is not None and not isinstance(phone, str):
+            raise ValueError(
+                "phone must be a string in E.164 format, e.g. '+14806918794'"
+            )
+
+        if phone and phone.strip():
+            phone_normalized = _PHONE_SEPARATORS_RE.sub("", phone)
+
+            if not _E164_PHONE_RE.match(phone_normalized):
+                raise ValueError(
+                    "phone must be in E.164 format, e.g. '+14806918794'"
+                )
+
+            properties["phone"] = phone_normalized
+
+        params: dict[str, t.Any] = {}
+
+        if global_only is not None:
+            params["global_only"] = "true" if global_only else "false"
+
+        if timeout is None:
+            timeout = self.timeout
+
+        url = self._global_profile_lookup_url(self.account_id)
+
+        try:
+            response = self.session.post(
+                url,
+                data=json.dumps(properties),
+                params=params,
+                auth=self._auth,
+                headers=self._post_headers(),
                 timeout=timeout,
             )
         except requests.exceptions.RequestException as e:

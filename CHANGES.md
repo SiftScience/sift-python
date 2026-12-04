@@ -1,3 +1,10 @@
+6.2.0 2026-12-01
+================
+
+- Added support for the Global Profile API:
+  - `client.get_global_profile()` to fetch a user's Global Profile
+  - `client.get_global_profile_by_attributes()` to look up a Global Profile by email (required) and optional phone (E.164)
+
 6.1.0 2026-08-27
 ================
 
