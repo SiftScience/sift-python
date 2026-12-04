@@ -1,6 +1,7 @@
 6.2.0 2026-12-01
 ================
 
+- Added `return_signals` parameter to `client.track()` to request signal values by alias (requires a synchronous option such as `return_score`); the score response gains `signals` and `signal_errors`
 - Added support for the Global Profile API:
   - `client.get_global_profile()` to fetch a user's Global Profile
   - `client.get_global_profile_by_attributes()` to look up a Global Profile by email (required) and optional phone (E.164)

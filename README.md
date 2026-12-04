@@ -246,6 +246,30 @@ except sift.client.ApiException:
     pass
 ```
 
+## Return signals
+
+`track()` accepts `return_signals`, a sequence of signal aliases whose values are returned in
+`score_response`. Notes:
+
+- It needs a synchronous response: also set `return_score`, `return_action` or
+  `return_workflow_status`, otherwise the server ignores it (it is not enabled automatically).
+- The alias list is maintained by Sift; see the Events API documentation linked above.
+- `signals` maps alias to a string value (even for numeric features) or `None` when the value is
+  not available. Aliases that failed are reported in `signal_errors` (alias to error string, e.g.
+  `INVALID_SIGNAL`) and do not fail the request. Both keys are absent when `return_signals` is not used.
+
+```python
+response = client.track(
+    "$create_order",
+    properties,
+    return_score=True,
+    return_signals=["country", "ip_network", "account_age_days"],
+)
+score_response = response.body["score_response"]
+signals = score_response.get("signals", {})
+signal_errors = score_response.get("signal_errors", {})
+```
+
 ## Global Profile API
 
 Requires an API key with the `GLOBAL_PROFILE_API` permission. This is a server-side API:
