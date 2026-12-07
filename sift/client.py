@@ -386,6 +386,7 @@ class Client:
         version: str | None = None,
         include_score_percentiles: bool = False,
         include_warnings: bool = False,
+        return_signals: Sequence[str | None] | None = None,
     ) -> Response:
         """
         Track an event and associated properties to the Sift Science client.
@@ -459,6 +460,16 @@ class Client:
                 They are not critical enough to reject the whole request,
                 but important enough to be fixed.
 
+            return_signals (optional):
+                A sequence of signal aliases to include in the response as
+                `score_response["signals"]` (alias -> string or None), with
+                failed aliases reported in `score_response["signal_errors"]`
+                (alias -> error string). Requires a synchronous response:
+                you must also set `return_score`, `return_action` or
+                `return_workflow_status`, otherwise the server ignores it.
+                None entries, blank strings and duplicates are dropped; order
+                is kept.
+
         Returns:
             A sift.client.Response object if the call to the Sift API is successful
 
@@ -502,6 +513,17 @@ class Client:
 
         if force_workflow_run:
             params["force_workflow_run"] = "true"
+
+        if return_signals:
+            signals = list(
+                dict.fromkeys(
+                    alias.strip()
+                    for alias in return_signals
+                    if alias is not None and alias.strip()
+                )
+            )
+            if signals:
+                params["return_signals"] = ",".join(signals)
 
         include_fields = self._get_fields_param(
             include_score_percentiles, include_warnings
